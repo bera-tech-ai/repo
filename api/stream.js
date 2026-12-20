@@ -77,8 +77,13 @@ const handler = async (req, res) => {
       'Bera API key required. Get a key at https://bera-api.vercel.app/pricing');
   }
   const headers = { 'x-api-key': apiKey };
+  // Download honours Range upstream (206 verified live); play 502s
+  // upstream when a Range header is forwarded (verified live), so play
+  // is served as a plain 200 stream — ignoring Range is valid HTTP and
+  // the player buffers sequentially.
+  const isDownload = path.startsWith('/api/movies/download/');
   const range = req.headers && (req.headers.range || req.headers.Range);
-  if (range) headers.range = range;
+  if (range && isDownload) headers.range = range;
   let r;
   try {
     r = await fetch(API + path, { headers, method: req.method === 'HEAD' ? 'HEAD' : 'GET' });
