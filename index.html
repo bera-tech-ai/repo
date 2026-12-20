@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BERA MOVIES — Watch & Download</title>
+<meta name="description" content="Bera Movies test site powered only by Bera API. Search, stream and download movies and series.">
+<script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
+<style>
+:root{--bg:#070b12;--card:#0e1622;--card2:#12202f;--line:#1d2c3f;--text:#f2f6fb;--muted:#93a5ba;--red:#e50914;--gold:#f5c518}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:inherit;text-decoration:none}
+header{position:sticky;top:0;z-index:50;display:flex;gap:14px;align-items:center;padding:12px 16px;background:rgba(7,11,18,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.logo{font-weight:900;letter-spacing:.5px;font-size:20px;white-space:nowrap}
+.logo span{color:var(--red)}
+.search{flex:1;display:flex;gap:8px}
+.search input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px 14px;font-size:15px;outline:none}
+.search input:focus{border-color:var(--red)}
+button,.btn{background:var(--red);color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+button.ghost,.btn.ghost{background:var(--card2);border:1px solid var(--line);color:var(--text)}
+button:disabled{opacity:.55;cursor:wait}
+.hero{position:relative;min-height:300px;display:flex;align-items:flex-end;padding:28px 18px;background:linear-gradient(180deg,rgba(7,11,18,.25),var(--bg)),var(--hero) center/cover}
+.hero h1{font-size:clamp(28px,6vw,52px);line-height:1.05;max-width:720px}
+.hero p{color:#d6e2ef;max-width:640px;margin:10px 0 16px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.meta{color:var(--muted);font-size:13px;display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.meta b{color:var(--gold)}
+main{padding:6px 16px 40px;max-width:1280px;margin:auto}
+.row h2,.section h2{font-size:19px;margin:24px 0 12px}
+.rail{display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}
+.card{flex:0 0 132px;cursor:pointer}
+.card img{width:132px;height:196px;object-fit:cover;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.card h3{font-size:13px;margin-top:7px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .meta{font-size:11px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:16px 12px}
+.grid .card{flex:none}
+.grid .card img{width:100%;height:auto;aspect-ratio:2/3}
+.status{color:var(--muted);padding:18px 0}
+.err{color:#ff8a8a}
+.detail{display:grid;grid-template-columns:180px 1fr;gap:20px;margin-top:22px}
+.detail img.poster{width:180px;aspect-ratio:2/3;object-fit:cover;border-radius:14px;border:1px solid var(--line)}
+.detail h1{font-size:clamp(24px,5vw,40px)}
+.detail .desc{color:#c9d7e6;line-height:1.55;margin:12px 0;max-width:760px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;font-size:15px}
+.eps{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+.eps button{background:var(--card2);border:1px solid var(--line);color:var(--text);padding:9px 14px}
+.eps button.on{background:var(--red);border-color:var(--red);color:#fff}
+.playerwrap{margin-top:18px;background:#000;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+video{width:100%;aspect-ratio:16/9;background:#000;display:block}
+.playbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px;background:var(--card)}
+.playbar .status{padding:0;flex:1;min-width:180px}
+.back{margin-top:16px}
+footer{border-top:1px solid var(--line);padding:22px 16px;color:var(--muted);text-align:center;font-size:13px}
+.skel{display:flex;gap:12px;overflow:hidden}
+.skel div{flex:0 0 132px;height:196px;border-radius:12px;background:linear-gradient(100deg,var(--card) 40%,var(--card2) 50%,var(--card) 60%);background-size:200% 100%;animation:s 1.2s infinite}
+@keyframes s{to{background-position:-200% 0}}
+@media(max-width:640px){.detail{grid-template-columns:120px 1fr;gap:14px}.detail img.poster{width:120px}.logo{font-size:17px}.search button{padding:11px 13px}}
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="#" id="homeBtn">BERA <span>MOVIES</span></a>
+  <form class="search" id="searchForm">
+    <input id="q" type="search" placeholder="Search movies & series… e.g. Wednesday" autocomplete="off">
+    <button type="submit">Search</button>
+  </form>
+</header>
+
+<section class="hero" id="hero" hidden>
+  <div>
+    <h1 id="heroTitle"></h1>
+    <div class="meta" id="heroMeta"></div>
+    <p id="heroDesc"></p>
+    <button id="heroWatch">▶ Watch now</button>
+  </div>
+</section>
+
+<main id="app"><div class="status">Loading from Bera API…</div><div class="skel"><div></div><div></div><div></div><div></div><div></div></div></main>
+
+<footer>BERA MOVIES · Powered only by <a href="https://bera-api.vercel.app" target="_blank" rel="noopener">Bera API</a> · Bera Tech</footer>
+
+<script>
+const API='https://bera-api.vercel.app';
+const app=document.getElementById('app');
+let current=null, season=1, episode=1, quality='360', player=null;
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path){
+  const r=await fetch(API+path);
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||d.success===false) throw new Error(d.error||('HTTP '+r.status));
+  return d;
+}
+function card(it){
+  return `<article class="card" data-id="${esc(it.subjectId||it.id)}" tabindex="0">
+    <img loading="lazy" src="${esc(it.cover||'')}" alt="${esc(it.title)}" onerror="this.style.visibility='hidden'">
+    <h3>${esc(it.title)}</h3>
+    <div class="meta"><b>★ ${esc(it.rating||'—')}</b><span>${esc(it.year||'')}</span><span>${esc((it.type||'').toUpperCase())}</span></div>
+  </article>`;
+}
+function bindCards(root=document){
+  root.querySelectorAll('.card').forEach(c=>{
+    c.onclick=()=>openDetail(c.dataset.id);
+    c.onkeydown=e=>{if(e.key==='Enter')openDetail(c.dataset.id)};
+  });
+}
+async function loadHome(){
+  stopPlayer(); current=null;
+  app.innerHTML='<div class="status">Loading home rows from Bera API…</div><div class="skel"><div></div><div></div><div></div><div></div><div></div></div>';
+  try{
+    const [home,top]=await Promise.all([api('/api/movies/home'),api('/api/movies/top10?type=all').catch(()=>({results:[]}))]);
+    const rows=home.rows||[];
+    const heroItem=(top.results||[])[0]||(rows[0]?.items||[])[0];
+    if(heroItem){
+      const hero=document.getElementById('hero');
+      hero.hidden=false;
+      hero.style.setProperty('--hero',`url("${heroItem.cover||''}")`);
+      document.getElementById('heroTitle').textContent=heroItem.title;
+      document.getElementById('heroMeta').innerHTML=`<b>★ ${esc(heroItem.rating||'—')}</b><span>${esc(heroItem.year||'')}</span><span>${esc(heroItem.genre||'')}</span>`;
+      document.getElementById('heroDesc').textContent=heroItem.description||'Stream and download with Bera API.';
+      document.getElementById('heroWatch').onclick=()=>openDetail(heroItem.subjectId||heroItem.id);
+    }
+    let html='';
+    if(top.results?.length) html+=`<section class="row"><h2>🔥 Top 10 Today</h2><div class="rail">${top.results.map(card).join('')}</div></section>`;
+    for(const row of rows){
+      if(!row.items?.length) continue;
+      html+=`<section class="row"><h2>${esc(row.title)}</h2><div class="rail">${row.items.map(card).join('')}</div></section>`;
+    }
+    app.innerHTML=html||'<div class="status">No rows returned by Bera API.</div>';
+    bindCards();
+  }catch(e){ app.innerHTML=`<div class="status err">Failed to load: ${esc(e.message)} <button class="ghost" onclick="loadHome()">Retry</button></div>`; }
+}
+async function search(q){
+  stopPlayer();
+  document.getElementById('hero').hidden=true;
+  app.innerHTML=`<div class="status">Searching Bera API for “${esc(q)}”…</div>`;
+  try{
+    const d=await api('/api/movies/search?q='+encodeURIComponent(q));
+    const items=d.results||[];
+    app.innerHTML=`<section class="section"><h2>Results for “${esc(q)}” (${items.length})</h2>
+      ${items.length?`<div class="grid">${items.map(card).join('')}</div>`:'<div class="status">Nothing found. Try another title.</div>'}</section>`;
+    bindCards();
+  }catch(e){ app.innerHTML=`<div class="status err">Search failed: ${esc(e.message)}</div>`; }
+}
+function playUrl(){ return `${API}/api/movies/play/${current.subjectId}?season=${season}&episode=${episode}&quality=${quality}`; }
+function downloadUrl(){ return `${API}/api/movies/download/${current.subjectId}?season=${season}&episode=${episode}&quality=${quality}`; }
+async function openDetail(id){
+  stopPlayer();
+  document.getElementById('hero').hidden=true;
+  app.innerHTML='<div class="status">Loading details from Bera API…</div>';
+  window.scrollTo({top:0});
+  try{
+    const d=await api('/api/movies/detail?subjectId='+encodeURIComponent(id));
+    current=d.subject; season=1; episode=1;
+    const seasons=d.result?.resource?.seasons||[];
+    const isTv=current.type==='tv'||seasons.length>0;
+    app.innerHTML=`
+      <button class="ghost back" onclick="loadHome()">← Back</button>
+      <section class="detail">
+        <img class="poster" src="${esc(current.cover||'')}" alt="${esc(current.title)}">
+        <div>
+          <h1>${esc(current.title)}</h1>
+          <div class="meta"><b>★ ${esc(current.rating||'—')}</b><span>${esc(current.year||'')}</span><span>${esc((current.type||'').toUpperCase())}</span><span>${esc(current.genre||'')}</span></div>
+          <p class="desc">${esc(current.description||'No description available.')}</p>
+          ${isTv&&seasons.length?`<div class="controls"><label>Season <select id="seasonSel">${seasons.map(s=>`<option value="${s.se}">Season ${s.se}</option>`).join('')}</select></label></div><div class="eps" id="eps"></div>`:''}
+          <div class="controls">
+            <label>Quality <select id="qualitySel">
+              <option value="360">360p</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option>
+            </select></label>
+            <button id="watchBtn">▶ Watch</button>
+            <a class="btn ghost" id="dlBtn" href="${downloadUrl()}" target="_blank" rel="noopener">⬇ Download</a>
+          </div>
+          <div class="meta">Stream & download served by Bera API · <span id="routeInfo"></span></div>
+        </div>
+      </section>
+      <section class="playerwrap" id="playerWrap" hidden>
+        <video id="video" controls playsinline></video>
+        <div class="playbar"><span class="status" id="playStatus"></span>
+          <button class="ghost" id="retryBtn">↻ Reload stream</button>
+          <a class="btn" id="dlBtn2" href="${downloadUrl()}" target="_blank" rel="noopener">⬇ Download</a>
+        </div>
+      </section>`;
+    const updateRoutes=()=>{
+      document.getElementById('dlBtn').href=downloadUrl();
+      const d2=document.getElementById('dlBtn2'); if(d2)d2.href=downloadUrl();
+      document.getElementById('routeInfo').textContent=isTv?`S${season} E${episode} · ${quality}p`:`${quality}p`;
+    };
+    const renderEps=()=>{
+      const box=document.getElementById('eps'); if(!box)return;
+      const s=seasons.find(x=>x.se===season)||seasons[0];
+      const max=s?.maxEp||1;
+      box.innerHTML=Array.from({length:max},(_,i)=>`<button data-ep="${i+1}" class="${episode===i+1?'on':''}">E${i+1}</button>`).join('');
+      box.querySelectorAll('button').forEach(b=>b.onclick=()=>{episode=+b.dataset.ep;renderEps();updateRoutes();});
+    };
+    const seasonSel=document.getElementById('seasonSel');
+    if(seasonSel) seasonSel.onchange=()=>{season=+seasonSel.value;episode=1;renderEps();updateRoutes();};
+    document.getElementById('qualitySel').onchange=e=>{quality=e.target.value;updateRoutes();};
+    document.getElementById('watchBtn').onclick=startStream;
+    document.getElementById('retryBtn').onclick=startStream;
+    renderEps(); updateRoutes();
+  }catch(e){ app.innerHTML=`<div class="status err">Detail failed: ${esc(e.message)} <button class="ghost" onclick="loadHome()">Home</button></div>`; }
+}
+function stopPlayer(){
+  if(player){ try{player.pause();player.unload();player.detachMediaElement();player.destroy();}catch(e){} player=null; }
+  const v=document.getElementById('video');
+  if(v){ try{v.pause();v.removeAttribute('src');v.load();}catch(e){} }
+}
+function startStream(){
+  const wrap=document.getElementById('playerWrap');
+  const video=document.getElementById('video');
+  const status=document.getElementById('playStatus');
+  wrap.hidden=false;
+  wrap.scrollIntoView({behavior:'smooth',block:'center'});
+  stopPlayer();
+  const url=playUrl();
+  status.textContent='Connecting to Bera API stream… (first load can take a few seconds)';
+  video.onerror=()=>{ status.innerHTML='Stream error. <b>Tap Reload stream</b> or try 360p.'; };
+  video.onplaying=()=>{ status.textContent=`▶ Playing ${current.title}${current.type==='tv'?` S${season} E${episode}`:''} · ${quality}p via Bera API`; };
+  video.onwaiting=()=>{ status.textContent='Buffering…'; };
+  // Bera API play route serves MPEG-TS bytes; mpegts.js plays it in-browser via MSE.
+  if(window.mpegts && mpegts.isSupported()){
+    player=mpegts.createPlayer({type:'mpegts',isLive:false,url},{enableWorker:true,lazyLoad:false,autoCleanupSourceBuffer:true});
+    player.attachMediaElement(video);
+    player.on(mpegts.Events.ERROR,(t,d)=>{ status.innerHTML='Stream error ('+esc(d||t)+'). <b>Tap Reload stream</b> or try 360p.'; });
+    player.load();
+    video.play().catch(()=>{ status.textContent='Tap the play button on the video to start.'; });
+  }else{
+    video.src=url;
+    video.play().catch(()=>{ status.textContent='Tap the play button on the video to start.'; });
+  }
+}
+document.getElementById('searchForm').onsubmit=e=>{
+  e.preventDefault();
+  const q=document.getElementById('q').value.trim();
+  if(q) search(q);
+};
+document.getElementById('homeBtn').onclick=e=>{e.preventDefault();document.getElementById('hero').hidden=false;loadHome();};
+loadHome();
+</script>
+</body>
+</html>
