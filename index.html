@@ -121,6 +121,11 @@ function bindCards(root=document){
 }
 async function loadHome(){
   stopPlayer(); current=null;
+  // Hide stale hero immediately; it is only re-shown with fresh home data,
+  // otherwise the previous title (e.g. after search/detail) lingers on top.
+  const heroEl=document.getElementById('hero'); heroEl.hidden=true;
+  document.getElementById('heroTitle').textContent='';
+  document.getElementById('heroDesc').textContent='';
   app.innerHTML='<div class="status">Loading home rows from Bera API…</div><div class="skel"><div></div><div></div><div></div><div></div><div></div></div>';
   try{
     const [home,top]=await Promise.all([api('/api/movies/home'),api('/api/movies/top10?type=all').catch(()=>({results:[]}))]);
@@ -201,18 +206,26 @@ async function openDetail(id){
       const d2=document.getElementById('dlBtn2'); if(d2)d2.href=downloadUrl();
       document.getElementById('routeInfo').textContent=isTv?`S${season} E${episode} · ${quality}p`:`${quality}p`;
     };
+    const reloadIfPlaying=(keepTime)=>{
+      const wrap=document.getElementById('playerWrap');
+      const v=document.getElementById('video');
+      if(wrap&&!wrap.hidden&&(player||v?.src||v?.currentSrc)){
+        startStream(keepTime?v.currentTime:0);
+      }
+    };
     const renderEps=()=>{
       const box=document.getElementById('eps'); if(!box)return;
       const s=seasons.find(x=>x.se===season)||seasons[0];
       const max=s?.maxEp||1;
       box.innerHTML=Array.from({length:max},(_,i)=>`<button data-ep="${i+1}" class="${episode===i+1?'on':''}">E${i+1}</button>`).join('');
-      box.querySelectorAll('button').forEach(b=>b.onclick=()=>{episode=+b.dataset.ep;renderEps();updateRoutes();});
+      box.querySelectorAll('button').forEach(b=>b.onclick=()=>{episode=+b.dataset.ep;renderEps();updateRoutes();reloadIfPlaying(false);});
     };
     const seasonSel=document.getElementById('seasonSel');
-    if(seasonSel) seasonSel.onchange=()=>{season=+seasonSel.value;episode=1;renderEps();updateRoutes();};
-    document.getElementById('qualitySel').onchange=e=>{quality=e.target.value;updateRoutes();};
-    document.getElementById('watchBtn').onclick=startStream;
-    document.getElementById('retryBtn').onclick=startStream;
+    if(seasonSel) seasonSel.onchange=()=>{season=+seasonSel.value;episode=1;renderEps();updateRoutes();reloadIfPlaying(false);};
+    document.getElementById('qualitySel').value=quality;
+    document.getElementById('qualitySel').onchange=e=>{quality=e.target.value;updateRoutes();reloadIfPlaying(true);};
+    document.getElementById('watchBtn').onclick=()=>startStream(0);
+    document.getElementById('retryBtn').onclick=()=>{const v=document.getElementById('video');startStream(v?v.currentTime:0);};
     renderEps(); updateRoutes();
   }catch(e){ app.innerHTML=`<div class="status err">Detail failed: ${esc(e.message)} <button class="ghost" onclick="loadHome()">Home</button></div>`; }
 }
@@ -221,7 +234,7 @@ function stopPlayer(){
   const v=document.getElementById('video');
   if(v){ try{v.pause();v.removeAttribute('src');v.load();}catch(e){} }
 }
-function startStream(){
+function startStream(resumeAt=0){
   const wrap=document.getElementById('playerWrap');
   const video=document.getElementById('video');
   const status=document.getElementById('playStatus');
@@ -232,6 +245,11 @@ function startStream(){
   status.textContent='Connecting to Bera API stream… (first load can take a few seconds)';
   video.onerror=()=>{ status.innerHTML='Stream error. <b>Tap Reload stream</b> or try 360p.'; };
   video.onplaying=()=>{ status.textContent=`▶ Playing ${current.title}${current.type==='tv'?` S${season} E${episode}`:''} · ${quality}p via Bera API`; };
+  if(resumeAt>5){
+    const seek=()=>{ try{video.currentTime=resumeAt;}catch(e){} video.removeEventListener('canplay',seek); };
+    video.addEventListener('canplay',seek);
+    status.textContent=`Reloading at ${quality}p, resuming…`;
+  }
   video.onwaiting=()=>{ status.textContent='Buffering…'; };
   // Bera API play route serves MPEG-TS bytes; mpegts.js plays it in-browser via MSE.
   if(window.mpegts && mpegts.isSupported()){
@@ -250,7 +268,7 @@ document.getElementById('searchForm').onsubmit=e=>{
   const q=document.getElementById('q').value.trim();
   if(q) search(q);
 };
-document.getElementById('homeBtn').onclick=e=>{e.preventDefault();document.getElementById('hero').hidden=false;loadHome();};
+document.getElementById('homeBtn').onclick=e=>{e.preventDefault();loadHome();};
 loadHome();
 </script>
 </body>
