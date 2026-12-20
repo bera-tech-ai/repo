@@ -56,6 +56,9 @@ footer{border-top:1px solid var(--line);padding:22px 16px;color:var(--muted);tex
 .skel div{flex:0 0 132px;height:196px;border-radius:12px;background:linear-gradient(100deg,var(--card) 40%,var(--card2) 50%,var(--card) 60%);background-size:200% 100%;animation:s 1.2s infinite}
 @keyframes s{to{background-position:-200% 0}}
 .keybtn{white-space:nowrap;padding:11px 13px}
+.testbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line);color:var(--muted);font-size:13px;text-align:center}
+.testbar b{color:var(--gold)}
+.testbar a{color:var(--gold);font-weight:700}
 .keygate{max-width:560px;margin:36px auto;padding:28px 24px;background:var(--card);border:1px solid var(--line);border-radius:16px}
 .keygate h1{font-size:26px;margin-bottom:10px}
 .keygate p{color:#c9d7e6;line-height:1.55;margin:8px 0}
@@ -78,10 +81,11 @@ footer{border-top:1px solid var(--line);padding:22px 16px;color:var(--muted);tex
   </form>
   <button type="button" class="ghost keybtn" id="keyBtn" title="Bera API key">🔑 API key</button>
 </header>
+<div class="testbar" id="testBar"></div>
 
 <section class="keygate" id="keyGate" hidden>
-  <h1>🔑 Bera API key required</h1>
-  <p id="keyGateText">Bera Movies runs on Bera API, which is key-only. Paste your <b>BERA-XXXXXX</b> key once — it is saved only in this browser (localStorage) and sent only to Bera API.</p>
+  <h1 id="keyGateTitle">🔑 Bera API key</h1>
+  <p id="keyGateText">This test screen runs on a limited <b>Test key</b> (50 requests/day). Paste your own <b>BERA-XXXXXX</b> Starter/Yearly key for unlimited — it is saved only in this browser (localStorage) and sent only to Bera API.</p>
   <p class="plans">No key yet? Starter <b>KES 300/month</b> (unlimited requests) or Yearly <b>KES 1,000/year</b> — <a href="https://bera-api.vercel.app/pricing" target="_blank" rel="noopener" style="color:var(--gold);font-weight:700">get a key at bera-api.vercel.app/pricing</a>.</p>
   <form id="keyForm">
     <input id="keyInput" type="text" placeholder="BERA-XXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Bera API key">
@@ -90,8 +94,8 @@ footer{border-top:1px solid var(--line);padding:22px 16px;color:var(--muted);tex
   <p class="err" id="keyMsg"></p>
   <div class="rowbtns">
     <a class="btn ghost" href="https://bera-api.vercel.app/pricing" target="_blank" rel="noopener">Get a key — pricing</a>
-    <button type="button" class="ghost" id="clearKeyBtn" hidden>Clear saved key</button>
-    <button type="button" class="ghost" id="cancelKeyBtn" hidden>Cancel</button>
+    <button type="button" class="ghost" id="clearKeyBtn" hidden>Clear saved key — use Test key</button>
+    <button type="button" class="ghost" id="cancelKeyBtn">Cancel</button>
   </div>
   <p class="note">Your key is never embedded in this site's code. Use “API key” at the top any time to change or clear it.</p>
 </section>
@@ -115,25 +119,57 @@ const PRICING=API+'/pricing';
 const KEY_STORAGE='bera_api_key';
 const app=document.getElementById('app');
 function getKey(){ try{return (localStorage.getItem(KEY_STORAGE)||'').trim();}catch(e){return '';} }
-function saveKey(k){ try{localStorage.setItem(KEY_STORAGE,k);}catch(e){} }
-function clearKey(){ try{localStorage.removeItem(KEY_STORAGE);}catch(e){} }
+// The pasted key also rides as a same-origin cookie so play/download
+// (video element / download link, which cannot set headers) reach the
+// /api/stream proxy with it. The Test key is never in this page: the
+// proxy injects it server-side when no pasted key is present.
+function syncKeyCookie(){
+  const k=getKey();
+  try{
+    document.cookie=k
+      ? KEY_STORAGE+'='+encodeURIComponent(k)+'; Path=/; Max-Age=31536000; SameSite=Lax'
+      : KEY_STORAGE+'=; Path=/; Max-Age=0; SameSite=Lax';
+  }catch(e){}
+}
+function saveKey(k){ try{localStorage.setItem(KEY_STORAGE,k);}catch(e){} syncKeyCookie(); }
+function clearKey(){ try{localStorage.removeItem(KEY_STORAGE);}catch(e){} syncKeyCookie(); }
+let rateRemaining=null, rateLimit=null;
+function updateTestBar(){
+  const bar=document.getElementById('testBar');
+  if(getKey()){
+    bar.innerHTML='🔑 <b>Your key active</b> · unlimited (Starter/Yearly) — clear it via “API key” to return to the Test key';
+  }else{
+    let left='';
+    if(rateRemaining!==null) left=' · <b>'+rateRemaining+(rateLimit?' of '+rateLimit:'')+' left today</b>';
+    bar.innerHTML='🧪 <b>Test key</b> · 50 requests/day'+left+' — paste a Starter/Yearly key for unlimited (<a href="'+PRICING+'" target="_blank" rel="noopener">pricing</a>)';
+  }
+}
+function noteRateHeaders(r){
+  const rem=r.headers.get('x-ratelimit-remaining')||r.headers.get('ratelimit-remaining')||r.headers.get('x-rate-limit-remaining');
+  const lim=r.headers.get('x-ratelimit-limit')||r.headers.get('ratelimit-limit')||r.headers.get('x-rate-limit-limit');
+  if(rem!==null&&rem!==''&&!isNaN(+rem)) rateRemaining=+rem;
+  if(lim!==null&&lim!==''&&!isNaN(+lim)) rateLimit=+lim;
+  if(rem!==null||lim!==null) updateTestBar();
+}
 function keyError(msg){ const e=new Error(msg); e.code='API_KEY_REQUIRED'; return e; }
 function updateKeyBtn(){
-  document.getElementById('keyBtn').textContent=getKey()?'🔑 Change key':'🔑 API key';
+  document.getElementById('keyBtn').textContent=getKey()?'🔑 Change key':'🔑 Paste key';
   document.getElementById('clearKeyBtn').hidden=!getKey();
+  updateTestBar();
 }
-function showKeyGate(msg){
+function showKeyGate(msg,title){
   stopPlayer();
   document.getElementById('hero').hidden=true;
   const gate=document.getElementById('keyGate');
   gate.hidden=false;
-  document.getElementById('keyGateText').innerHTML=msg||'Bera Movies runs on Bera API, which is key-only. Paste your <b>BERA-XXXXXX</b> key once — it is saved only in this browser (localStorage) and sent only to Bera API.';
+  document.getElementById('keyGateTitle').textContent=title||'🔑 Bera API key';
+  document.getElementById('keyGateText').innerHTML=msg||'This test screen runs on a limited <b>Test key</b> (50 requests/day). Paste your own <b>BERA-XXXXXX</b> Starter/Yearly key for unlimited — it is saved only in this browser (localStorage) and sent only to Bera API.';
   document.getElementById('keyMsg').textContent='';
   document.getElementById('keyInput').value='';
   document.getElementById('keyInput').placeholder=getKey()?'Enter a new BERA-XXXXXX key':'BERA-XXXXXX';
-  document.getElementById('cancelKeyBtn').hidden=!getKey();
+  document.getElementById('cancelKeyBtn').hidden=false;
   updateKeyBtn();
-  app.innerHTML=`<div class="status">🔑 A Bera API key is required to browse, watch and download. <a href="${PRICING}" target="_blank" rel="noopener" style="color:var(--gold);font-weight:700">Get a key (Starter KES 300/month · Yearly KES 1,000/year)</a>, then paste it above.</div>`;
+  app.innerHTML=`<div class="status">🧪 Test key: 50 requests/day. For unlimited, <a href="${PRICING}" target="_blank" rel="noopener" style="color:var(--gold);font-weight:700">get a Starter/Yearly key (Starter KES 300/month · Yearly KES 1,000/year)</a>, then paste it above.</div>`;
   window.scrollTo({top:0});
   setTimeout(()=>document.getElementById('keyInput').focus(),50);
 }
@@ -143,31 +179,39 @@ let lastQuery='', current=null, season=1, episode=1, quality='360', player=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path){
   const key=getKey();
-  if(!key){ showKeyGate(); throw keyError('Bera API key required'); }
-  // Same-origin proxy (with server retries) first, direct API as fallback,
-  // each with timeout + retries so one dropped fetch never kills search.
-  // The user's key goes in the x-api-key header on every request; the
-  // proxy forwards it upstream.
-  const urls=['/api/bera?path='+encodeURIComponent(path), API+path];
+  // No pasted key is fine: the same-origin proxy injects the limited
+  // Test key server-side. A pasted key overrides it (unlimited).
+  // Direct-API fallback only makes sense with a pasted key — without
+  // one the direct API correctly answers 401.
+  const urls=key?['/api/bera?path='+encodeURIComponent(path), API+path]
+                :['/api/bera?path='+encodeURIComponent(path)];
   let lastErr;
   for(const url of urls){
     for(let attempt=0;attempt<3;attempt++){
       try{
         const ctrl=new AbortController();
         const t=setTimeout(()=>ctrl.abort(),25000);
-        const r=await fetch(url,{signal:ctrl.signal,headers:{'x-api-key':key}});
+        const r=await fetch(url,{signal:ctrl.signal,headers:key?{'x-api-key':key}:{}});
         clearTimeout(t);
+        noteRateHeaders(r);
         const d=await r.json().catch(()=>({}));
         if(r.status===401){
-          // Missing/invalid/expired key: stop at once (no retries, no
-          // fallback with the same key) and show the key screen.
-          showKeyGate('That Bera API key was rejected (401) — it may be invalid or expired. Paste a valid <b>BERA-XXXXXX</b> key, or get one from pricing.');
+          // Invalid/expired pasted key, or Test key unavailable: stop
+          // at once (no retries, no fallback with the same key).
+          if(key) showKeyGate('That Bera API key was rejected (401) — it may be invalid or expired. Paste a valid <b>BERA-XXXXXX</b> key, clear it to return to the Test key (50 requests/day), or get a key from pricing.','🔑 Key rejected');
+          else showKeyGate('The Test key is unavailable right now (401). Paste your own <b>BERA-XXXXXX</b> Starter/Yearly key to continue, or get one from pricing.','🔑 Test key unavailable');
           throw keyError(d.error||'Invalid or expired Bera API key');
+        }
+        if(r.status===429){
+          rateRemaining=0; updateTestBar();
+          if(key) showKeyGate('Your key hit a rate limit (429). Wait a bit and retry, or check your plan at pricing.','⏳ Rate limited');
+          else showKeyGate('The <b>Test key</b> limit for today is reached — <b>50 requests/day</b> per IP, and they are used up. Paste a <b>Starter/Yearly</b> key below for unlimited, or come back tomorrow.','⏳ Daily test limit reached');
+          const e=new Error(d.error||'Daily test limit reached (50 requests/day)'); e.code='RATE_LIMITED'; throw e;
         }
         if(!r.ok||d.success===false) throw new Error(d.error||('HTTP '+r.status));
         return d;
       }catch(e){
-        if(e.code==='API_KEY_REQUIRED') throw e;
+        if(e.code==='API_KEY_REQUIRED'||e.code==='RATE_LIMITED') throw e;
         lastErr=e; await new Promise(r=>setTimeout(r,700*(attempt+1)));
       }
     }
@@ -216,7 +260,7 @@ async function loadHome(){
     }
     app.innerHTML=html||'<div class="status">No rows returned by Bera API.</div>';
     bindCards();
-  }catch(e){ if(e.code==='API_KEY_REQUIRED')return; app.innerHTML=`<div class="status err">Failed to load: ${esc(e.message)} <button class="ghost" onclick="loadHome()">Retry</button></div>`; }
+  }catch(e){ if(e.code==='API_KEY_REQUIRED'||e.code==='RATE_LIMITED')return; app.innerHTML=`<div class="status err">Failed to load: ${esc(e.message)} <button class="ghost" onclick="loadHome()">Retry</button></div>`; }
 }
 async function search(q){
   lastQuery=q;
@@ -229,13 +273,13 @@ async function search(q){
     app.innerHTML=`<section class="section"><h2>Results for “${esc(q)}” (${items.length})</h2>
       ${items.length?`<div class="grid">${items.map(card).join('')}</div>`:'<div class="status">Nothing found. Try another title.</div>'}</section>`;
     bindCards();
-  }catch(e){ if(e.code==='API_KEY_REQUIRED')return; app.innerHTML=`<div class="status err">Search failed: ${esc(e.message)} <button class="ghost" onclick="search(lastQuery)">Retry search</button></div>`; }
+  }catch(e){ if(e.code==='API_KEY_REQUIRED'||e.code==='RATE_LIMITED')return; app.innerHTML=`<div class="status err">Search failed: ${esc(e.message)} <button class="ghost" onclick="search(lastQuery)">Retry search</button></div>`; }
 }
-// Play/download go direct to Bera API (bypassing the proxy, and the video
-// element cannot set headers), so the key rides as ?api_key= there.
-function withKey(url){ const k=getKey(); return k?url+'&api_key='+encodeURIComponent(k):url; }
-function playUrl(){ return withKey(`${API}/api/movies/play/${current.subjectId}?season=${season}&episode=${episode}&quality=${quality}`); }
-function downloadUrl(){ return withKey(`${API}/api/movies/download/${current.subjectId}?season=${season}&episode=${episode}&quality=${quality}`); }
+// Play/download go through the same-origin /api/stream proxy (Range
+// passthrough): the proxy forwards the pasted key from its cookie, or
+// injects the Test key server-side. No key ever appears in a URL here.
+function playUrl(){ return '/api/stream?path='+encodeURIComponent(`/api/movies/play/${current.subjectId}?season=${season}&episode=${episode}&quality=${quality}`); }
+function downloadUrl(){ return '/api/stream?path='+encodeURIComponent(`/api/movies/download/${current.subjectId}?season=${season}&episode=${episode}&quality=${quality}`); }
 async function openDetail(id){
   stopPlayer();
   document.getElementById('hero').hidden=true;
@@ -298,7 +342,7 @@ async function openDetail(id){
     document.getElementById('watchBtn').onclick=()=>startStream(0);
     document.getElementById('retryBtn').onclick=()=>{const v=document.getElementById('video');startStream(v?v.currentTime:0);};
     renderEps(); updateRoutes();
-  }catch(e){ if(e.code==='API_KEY_REQUIRED')return; app.innerHTML=`<div class="status err">Detail failed: ${esc(e.message)} <button class="ghost" onclick="loadHome()">Home</button></div>`; }
+  }catch(e){ if(e.code==='API_KEY_REQUIRED'||e.code==='RATE_LIMITED')return; app.innerHTML=`<div class="status err">Detail failed: ${esc(e.message)} <button class="ghost" onclick="loadHome()">Home</button></div>`; }
 }
 function stopPlayer(){
   if(player){ try{player.pause();player.unload();player.detachMediaElement();player.destroy();}catch(e){} player=null; }
@@ -306,7 +350,6 @@ function stopPlayer(){
   if(v){ try{v.pause();v.removeAttribute('src');v.load();}catch(e){} }
 }
 function startStream(resumeAt=0){
-  if(!getKey()){ showKeyGate(); return; }
   const wrap=document.getElementById('playerWrap');
   const video=document.getElementById('video');
   const status=document.getElementById('playStatus');
@@ -340,8 +383,8 @@ document.getElementById('searchForm').onsubmit=e=>{
   const q=document.getElementById('q').value.trim();
   if(q) search(q);
 };
-document.getElementById('homeBtn').onclick=e=>{e.preventDefault();if(getKey()){hideKeyGate();loadHome();}else showKeyGate();};
-document.getElementById('keyBtn').onclick=()=>showKeyGate(getKey()?'A key is saved in this browser. Paste a new <b>BERA-XXXXXX</b> key to replace it, or clear the saved key below.':undefined);
+document.getElementById('homeBtn').onclick=e=>{e.preventDefault();hideKeyGate();loadHome();};
+document.getElementById('keyBtn').onclick=()=>showKeyGate(getKey()?'Your key is saved in this browser and active (unlimited). Paste a new <b>BERA-XXXXXX</b> key to replace it, or clear it below to return to the Test key (50 requests/day).':undefined);
 document.getElementById('keyForm').onsubmit=e=>{
   e.preventDefault();
   const k=document.getElementById('keyInput').value.trim().toUpperCase();
@@ -355,11 +398,14 @@ document.getElementById('keyForm').onsubmit=e=>{
 };
 document.getElementById('clearKeyBtn').onclick=()=>{
   clearKey();
-  showKeyGate('Saved key cleared from this browser. Paste a <b>BERA-XXXXXX</b> key to continue.');
+  hideKeyGate();
+  loadHome();
 };
 document.getElementById('cancelKeyBtn').onclick=()=>{ hideKeyGate(); loadHome(); };
+syncKeyCookie();
 updateKeyBtn();
-if(getKey()) loadHome(); else showKeyGate();
+// Works fully by default on the limited Test key — no gate on load.
+loadHome();
 </script>
 </body>
 </html>
